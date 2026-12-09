@@ -398,9 +398,11 @@ FailureOr<SmallVector<Value>> LoadOp::decomposeOperation(OpBuilder &b) {
     b.create<hivm::VBrcOp>(loc, TypeRange(), getPadValue(), padMemref,
                            b.getDenseI64ArrayAttr(ArrayRef<int64_t>{}));
   }
-  b.create<hivm::LoadOp>(loc, TypeRange{}, getSrc(), getDst(), getPadModeAttr(),
-                         getPadValue(), getLeftPaddingNum(), false,
-                         getMayImplicitTransposeWithLastAxis());
+  auto loadOp = b.create<hivm::LoadOp>(
+      loc, TypeRange{}, getSrc(), getDst(), getPadModeAttr(), getPadValue(),
+      getLeftPaddingNum(), false, getMayImplicitTransposeWithLastAxis());
+  if (auto attr = (*this)->getAttr("l2_cache_mode"))
+    loadOp->setAttr("l2_cache_mode", attr);
   return SmallVector<Value>{};
 }
 
@@ -429,8 +431,10 @@ FailureOr<SmallVector<Value>> ND2NZOp::decomposeOperation(OpBuilder &b) {
     b.create<hivm::VBrcOp>(loc, TypeRange(), getPadValue(), padMemref,
                            b.getDenseI64ArrayAttr(ArrayRef<int64_t>{}));
   }
-  b.create<hivm::ND2NZOp>(loc, TypeRange{}, getSrc(), getDst(),
-                          b.getUnitAttr());
+  auto nd2nzOp = b.create<hivm::ND2NZOp>(loc, TypeRange{}, getSrc(), getDst(),
+                                         b.getUnitAttr());
+  if (auto attr = (*this)->getAttr("l2_cache_mode"))
+    nd2nzOp->setAttr("l2_cache_mode", attr);
   return SmallVector<Value>{};
 }
 
