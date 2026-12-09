@@ -1362,6 +1362,9 @@ private:
     operands[1] = dst;
     state.addOperands(operands);
     auto newFixpipeOp = cast<hivm::FixpipeOp>(rewriter.create(state));
+    // The L2 hint of the fused store belongs to the fixpipe now.
+    if (auto attr = storeOp->getAttr("l2_cache_mode"))
+      newFixpipeOp->setAttr("l2_cache_mode", attr);
     if (storeAttr) {
       auto typeAttr =
           TypeAttr::get(mlir::cast<ShapedType>(dst.getType()).getElementType());

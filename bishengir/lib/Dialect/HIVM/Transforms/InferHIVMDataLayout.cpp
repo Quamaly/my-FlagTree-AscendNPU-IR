@@ -204,6 +204,12 @@ void convertToBatchND2NZOp(Value src, Value dst, Operation &originalOp,
     return;
   }
 
+  // The copy's own mode (Triton's cache_modifier) is carried to every
+  // ND2NZ of the loop; bishengir-compile encodes it into the GM address
+  // of the library call. Outside regbase nothing else consumes it.
+  if (auto ownAttr = originalOp.getAttrOfType<IntegerAttr>(kL2CacheModeAttr))
+    modeAttr = ownAttr;
+
   auto buildLoopBody = [&src, &dst, &builder,
                         modeAttr](llvm::SmallVector<Value> indexes) -> void {
     auto getSub = [&builder, &indexes](Value val) -> Value {
@@ -255,10 +261,14 @@ void convertToND2NZOp(Value src, Value dst, Operation &originalOp,
     padValue = hasInitOutBuffer ? loadOp.getPadValue() : nullptr;
     initCondition = loadOp.getInitCondition();
   }
-  builder.create<hivm::ND2NZOp>(
+  auto nd2nzOp = builder.create<hivm::ND2NZOp>(
       src.getLoc(), TypeRange{}, src, dst, builder.getUnitAttr(),
       hasInitOutBuffer, padValue, initCondition,
       batchMatmul ? l2CacheModeOf(originalOp) : IntegerAttr{});
+  // The copy's own mode (Triton's cache_modifier) is carried to the ND2NZ for
+  // bishengir-compile to encode into the GM address of the library call.
+  if (auto ownAttr = originalOp.getAttrOfType<IntegerAttr>(kL2CacheModeAttr))
+    nd2nzOp.setL2CacheModeAttr(ownAttr);
 }
 
 void convertToLoadMXScaleOp(Value src, Value dst, Operation &originalOp,
