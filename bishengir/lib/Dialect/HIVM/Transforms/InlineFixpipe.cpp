@@ -650,6 +650,8 @@ private:
     auto newFixpipeOp = rewriter.create<hivm::FixpipeOp>(
         loc, TypeRange{}, fixpipeSrcTensor, dst, op.getDmaModeAttr(),
         FixpipeDualDstModeAttr{}, op.getPreQuantAttr(), op.getPreReluAttr());
+    if (auto attr = storeOp->getAttr("l2_cache_mode"))
+      newFixpipeOp->setAttr("l2_cache_mode", attr);
     if (storeAttr) {
       auto typeAttr =
           TypeAttr::get(mlir::cast<ShapedType>(dst.getType()).getElementType());

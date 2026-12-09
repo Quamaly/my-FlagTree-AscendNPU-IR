@@ -97,9 +97,12 @@ inline bool isGlobalMemory(Value val) {
          maybeSpaceAttr->getAddressSpace() == AddressSpace::GM;
 }
 
-void convertToBatchND2NZOp(Value src, Value dst, OpBuilder &builder) {
-  auto buildLoopBody = [&src, &dst,
-                        &builder](llvm::SmallVector<Value> indexes) -> void {
+void convertToBatchND2NZOp(Value src, Value dst, Operation *originalOp,
+                           OpBuilder &builder) {
+  auto l2CacheModeAttr =
+      originalOp ? originalOp->getAttr("l2_cache_mode") : Attribute();
+  auto buildLoopBody = [&src, &dst, &builder, l2CacheModeAttr](
+                           llvm::SmallVector<Value> indexes) -> void {
     auto getSub = [&builder, &indexes](Value val) -> Value {
       auto valType = llvm::dyn_cast<ShapedType>(val.getType());
 
@@ -127,9 +130,11 @@ void convertToBatchND2NZOp(Value src, Value dst, OpBuilder &builder) {
     auto subSrc = getSub(src);
     auto subDst = getSub(dst);
 
-    builder.create<hivm::ND2NZOp>(src.getLoc(), TypeRange{},
-                                  /*src=*/subSrc, /*dst=*/subDst,
-                                  builder.getUnitAttr());
+    auto nd2nzOp = builder.create<hivm::ND2NZOp>(src.getLoc(), TypeRange{},
+                                                 /*src=*/subSrc, /*dst=*/subDst,
+                                                 builder.getUnitAttr());
+    if (l2CacheModeAttr)
+      nd2nzOp->setAttr("l2_cache_mode", l2CacheModeAttr);
   };
   std::set<int> loopDims;
   loopDims.insert(0);
@@ -146,9 +151,12 @@ void convertToND2NZOp(Value src, Value dst, Operation *originalOp,
     padValue = hasInitOutBuffer ? loadOp.getPadValue() : nullptr;
     initCondition = loadOp.getInitCondition();
   }
-  builder.create<hivm::ND2NZOp>(src.getLoc(), TypeRange{}, src, dst,
-                                builder.getUnitAttr(), hasInitOutBuffer,
-                                padValue, initCondition);
+  auto nd2nzOp = builder.create<hivm::ND2NZOp>(
+      src.getLoc(), TypeRange{}, src, dst, builder.getUnitAttr(),
+      hasInitOutBuffer, padValue, initCondition);
+  if (originalOp)
+    if (auto attr = originalOp->getAttr("l2_cache_mode"))
+      nd2nzOp->setAttr("l2_cache_mode", attr);
 }
 
 } // namespace
@@ -1097,7 +1105,7 @@ DataLayoutInferAndPropagateHelper::tryFoldLayoutConversionIntoCopy(
   case LayoutConversionKind::ND_TO_nZ:
   case LayoutConversionKind::ND_TO_zN:
     if (batchFlag) {
-      convertToBatchND2NZOp(src, dst, builder);
+      convertToBatchND2NZOp(src, dst, originalOp, builder);
       return success();
     } else {
       convertToND2NZOp(src, dst, originalOp, builder);

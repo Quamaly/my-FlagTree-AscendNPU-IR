@@ -457,11 +457,13 @@ rewriteFixpipeThrowOutBatch(Value matrixToStore, SmallVector<Value> indexes,
     Value fixpipeDst = subviewMemrefValueWithoutBatch(
         originFixpipe.getLoc(), oriFixpipeDst, indexes[0], rewriter);
 
-    rewriter.create<hivm::FixpipeOp>(
+    auto newFixpipe = rewriter.create<hivm::FixpipeOp>(
         originFixpipe.getLoc(), Type{}, /*src=*/matrixToStore,
         /*dst=*/fixpipeDst, originFixpipe.getDmaModeAttr(),
         originFixpipe.getDualDstModeAttr(), originFixpipe.getPreQuantAttr(),
         originFixpipe.getPreReluAttr(), originFixpipe.getChannelSplitAttr());
+    if (auto attr = originFixpipe->getAttr("l2_cache_mode"))
+      newFixpipe->setAttr("l2_cache_mode", attr);
     return std::nullopt;
   }
 
